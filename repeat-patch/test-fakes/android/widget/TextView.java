@@ -1,0 +1,2 @@
+package android.widget; import android.content.Context; import android.view.View;
+public class TextView extends View { protected String value=""; public TextView(Context c){super(c);} public void setText(CharSequence x){value=x.toString();} public CharSequence getText(){return value;} public void setTextColor(int color){} public void setTextSize(float s){} public void setAllCaps(boolean b){} public void setGravity(int n){} }

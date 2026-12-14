@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.py[cod]
+
+# Keep supplied APKs and generated analysis output out of Git.
+*.apk
+*.apk.xml
+*.xapk
+analysis-output/
+
+# Retain the explicitly requested download in the session workspace.
+!artifacts/UltraLink_2.0.4.11-repeat.apk
+!artifacts/UltraLink_2.0.4.11-repeat-permission-fix.apk
+!artifacts/UltraLink_2.0.4.11-diagnostic.apk
+!artifacts/UltraLink_2.0.4.11-audio-compat-test.apk
+!artifacts/UltraLink_2.0.4.11-repeat-ui-test.apk
+!artifacts/UlinkPlus-0.1.0-experimental.apk
+!artifacts/UlinkPlus-0.2.0-experimental.apk
+!artifacts/UlinkPlus-0.3.0-experimental.apk
+
+# Local signing material must never be published with the APK.
+.ulink-signing/

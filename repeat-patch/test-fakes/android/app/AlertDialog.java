@@ -1,0 +1,9 @@
+package android.app; import android.content.Context; import android.content.DialogInterface; import android.view.View; import android.widget.Button;
+public class AlertDialog implements DialogInterface { public static final int BUTTON_POSITIVE=-1; public static AlertDialog latest; public CharSequence title,message; public View view; private final Button positive; private DialogInterface.OnClickListener positiveClick; private DialogInterface.OnShowListener showListener; private DialogInterface.OnDismissListener dismissListener; private boolean showing;
+ public AlertDialog(Context c){positive=new Button(c);} public Button getButton(int n){return positive;} public boolean isShowing(){return showing;}
+ public void setOnShowListener(DialogInterface.OnShowListener x){showListener=x;} public void setOnDismissListener(DialogInterface.OnDismissListener x){dismissListener=x;}
+ public void show(){latest=this;showing=true;if(positiveClick!=null)positive.setOnClickListener(new View.OnClickListener(){public void onClick(View v){positiveClick.onClick(AlertDialog.this,BUTTON_POSITIVE);dismiss();}});if(showListener!=null)showListener.onShow(this);}
+ public void dismiss(){if(showing){showing=false;if(dismissListener!=null)dismissListener.onDismiss(this);}}
+ public static class Builder { private final AlertDialog dialog; public Builder(Context c){dialog=new AlertDialog(c);} public Builder setTitle(CharSequence s){dialog.title=s;return this;} public Builder setMessage(CharSequence s){dialog.message=s;return this;} public Builder setView(View v){dialog.view=v;return this;}
+ public Builder setPositiveButton(CharSequence s,DialogInterface.OnClickListener l){dialog.positiveClick=l;return this;} public Builder setNegativeButton(CharSequence s,DialogInterface.OnClickListener l){return this;} public AlertDialog create(){return dialog;} }
+}

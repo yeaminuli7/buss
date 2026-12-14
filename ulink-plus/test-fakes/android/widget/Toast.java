@@ -1,0 +1,1 @@
+package android.widget; import android.content.Context; public class Toast { public static final int LENGTH_LONG=1; public static String last; private final String text; private Toast(String s){text=s;} public static Toast makeText(Context c,CharSequence s,int len){return new Toast(s.toString());} public void show(){last=text;} }

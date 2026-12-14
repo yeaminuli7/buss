@@ -1,0 +1,3 @@
+package android.os; public class Handler { private final Looper looper; public Handler(){this(Looper.getMainLooper());} public Handler(Looper l){looper=l;} public Looper getLooper(){return looper;}
+ public boolean post(Runnable r){return postDelayed(r,0);} public boolean postDelayed(Runnable r,long delay){Looper.add(new Looper.Entry(this,r,Looper.now+delay));return true;} public void removeCallbacks(Runnable r){synchronized(Looper.class){for(Looper.Entry e:Looper.entries)if(e.owner==this&&e.task==r)e.removed=true;}}
+ public Message obtainMessage(int what,Object obj){Message m=new Message();m.what=what;m.obj=obj;return m;} public void dispatchMessage(Message m){handleMessage(m);} public void handleMessage(Message m){} }

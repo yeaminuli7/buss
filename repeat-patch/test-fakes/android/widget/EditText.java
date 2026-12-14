@@ -1,0 +1,2 @@
+package android.widget; import android.content.Context; import android.text.Editable; import android.text.SimpleEditable; import android.text.InputFilter;
+public class EditText extends TextView { public CharSequence error; public EditText(Context c){super(c);} public Editable getText(){return new SimpleEditable(value);} public void setInputType(int n){} public void setSingleLine(boolean b){} public void setFilters(InputFilter[] f){} public void selectAll(){} public void setHint(CharSequence s){} public void setError(CharSequence s){error=s;} }

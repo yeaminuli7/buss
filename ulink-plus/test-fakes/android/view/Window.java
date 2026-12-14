@@ -1,0 +1,1 @@
+package android.view; import android.content.Context; public class Window { private final View decor=new View(new Context()); public void setStatusBarColor(int c){} public void setNavigationBarColor(int c){} public View getDecorView(){return decor;} }

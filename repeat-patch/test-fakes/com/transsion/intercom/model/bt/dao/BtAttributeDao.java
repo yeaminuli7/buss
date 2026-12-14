@@ -1,0 +1,1 @@
+package com.transsion.intercom.model.bt.dao; public class BtAttributeDao { public static String USERINFO="userinfo"; public static String value="tester"; public static String queryAttribute(String k){return value;} }
