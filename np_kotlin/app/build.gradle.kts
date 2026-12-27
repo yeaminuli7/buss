@@ -11,26 +11,29 @@ plugins {
 // (set from GitHub Actions secrets in CI). When neither is present the
 // release build falls back to the included debug.keystore, so
 // `assembleRelease` always produces a signed, installable APK.
-val releaseProps = java.util.Properties().apply {
-    val propsFile = rootProject.file("keystore.properties")
-    if (propsFile.exists()) propsFile.inputStream().use { load(it) }
+// Minimal key=value parser for keystore.properties (avoids java.util imports,
+// which do not resolve in Gradle Kotlin DSL scripts).
+val releaseProps = mutableMapOf<String, String>()
+val keystorePropsFile = rootProject.file("keystore.properties")
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.readLines().forEach { rawLine ->
+        val line = rawLine.trim()
+        val separatorIndex = line.indexOf('=')
+        if (line.isNotEmpty() && !line.startsWith("#") && separatorIndex > 0) {
+            releaseProps[line.substring(0, separatorIndex).trim()] =
+                line.substring(separatorIndex + 1).trim()
+        }
+    }
 }
 fun releaseProp(name: String, env: String): String? =
-    System.getenv(env) ?: releaseProps.getProperty(name)
+    System.getenv(env) ?: releaseProps[name]
 
 val releaseStoreFile = releaseProp("storeFile", "RELEASE_STORE_FILE")
 val releaseStorePassword = releaseProp("storePassword", "RELEASE_STORE_PASSWORD")
 val releaseKeyAlias = releaseProp("keyAlias", "RELEASE_KEY_ALIAS")
 val releaseKeyPassword = releaseProp("keyPassword", "RELEASE_KEY_PASSWORD")
 val hasReleaseSigning = !releaseStoreFile.isNullOrBlank()
-val releaseStorePath: String? = releaseStoreFile?.let { configuredPath ->
-    val configuredFile = java.io.File(configuredPath)
-    if (configuredFile.isAbsolute) {
-        configuredFile.absolutePath
-    } else {
-        rootProject.file(configuredPath).absolutePath
-    }
-}
+val releaseStore = releaseStoreFile?.let { rootProject.file(it) }
 
 android {
     namespace = "com.npreplica.manager"
@@ -68,7 +71,7 @@ android {
         }
         if (hasReleaseSigning) {
             create("release") {
-                storeFile = java.io.File(releaseStorePath ?: "")
+                storeFile = releaseStore
                 storePassword = releaseStorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
