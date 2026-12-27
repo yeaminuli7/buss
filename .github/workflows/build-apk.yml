@@ -96,20 +96,33 @@ jobs:
 
       - name: Build release APK
         run: |
+          set -o pipefail
           chmod +x gradlew
           if ! ./gradlew :app:assembleRelease --stacktrace 2>&1 | tee /tmp/gradle-build.log; then
             echo "::error::Gradle build failed. Last 60 lines of ./gradlew :app:assembleRelease output:"
             tail -n 60 /tmp/gradle-build.log | sed 's/^/::error::/'
             exit 1
           fi
+          echo "APK output directory:"
+          ls -lhR app/build/outputs/apk/release/ || true
 
       - name: Verify APK signature and inspect badging
         run: |
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' ! -name '*unsigned*' | head -n 1)
+          if [ -z "$APK" ] || [ ! -f "$APK" ]; then
+            echo "::error::No signed APK found under app/build/outputs/apk/release"
+            echo "::error::pwd=$(pwd) ANDROID_HOME=${ANDROID_HOME:-unset}"
+            find app/build/outputs -type f 2>/dev/null | head -n 30 | while read -r f; do echo "::error::output file: $f"; done
+            ls "$ANDROID_HOME/build-tools/" 2>&1 | head -n 20 | while read -r l; do echo "::error::build-tools dir: $l"; done
+            exit 1
+          fi
           echo "Built APK: $APK"
           ls -lh "$APK"
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$APK"
-          "$ANDROID_HOME/build-tools/34.0.0/aapt2" dump badging "$APK" | head -n 25
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$APK" || {
+            echo "::error::apksigner verify failed for $APK"
+            exit 1
+          }
+          "$ANDROID_HOME/build-tools/34.0.0/aapt2" dump badging "$APK" | head -n 25 || true
           cp "$APK" "$GITHUB_WORKSPACE/NP-Manager-Replica-1.0.0-stage1-release.apk"
           sha256sum "$GITHUB_WORKSPACE/NP-Manager-Replica-1.0.0-stage1-release.apk"
 
