@@ -39,13 +39,40 @@ jobs:
           java-version: "17"
           cache: gradle
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install SDK components (platform 34, build-tools, NDK, CMake)
+      # GitHub's ubuntu runners ship a preinstalled Android SDK at
+      # /usr/local/lib/android/sdk. Use it directly with sdkmanager instead
+      # of a third-party setup action (avoids cmdline-tools bootstrap issues).
+      - name: Locate Android SDK and install components
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+          set -x
+          if [ -z "$ANDROID_HOME" ] || [ ! -d "$ANDROID_HOME" ]; then
+            export ANDROID_HOME=/usr/local/lib/android/sdk
+          fi
+          if [ ! -w "$ANDROID_HOME" ]; then
+            echo "::error::Preinstalled ANDROID_HOME ($ANDROID_HOME) is not writable; installing a fresh SDK under $HOME/android-sdk"
+            export ANDROID_HOME=$HOME/android-sdk
+            mkdir -p "$ANDROID_HOME/cmdline-tools"
+            curl -fsSL -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extract
+            mkdir -p "$ANDROID_HOME/cmdline-tools/latest"
+            cp -a /tmp/cmdline-tools-extract/cmdline-tools/. "$ANDROID_HOME/cmdline-tools/latest/"
+          fi
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          {
+            echo "ANDROID_HOME=$ANDROID_HOME"
+            echo "ANDROID_SDK_ROOT=$ANDROID_HOME"
+          } >> "$GITHUB_ENV"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          ls "$ANDROID_HOME"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER=$(command -v sdkmanager)
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          [ -d "$ANDROID_HOME/platforms/android-34" ] || "$SDKMANAGER" "platforms;android-34"
+          [ -d "$ANDROID_HOME/build-tools/34.0.0" ] || "$SDKMANAGER" "build-tools;34.0.0"
+          [ -d "$ANDROID_HOME/ndk/27.0.12077973" ] || "$SDKMANAGER" "ndk;27.0.12077973"
+          [ -d "$ANDROID_HOME/cmake/3.22.1" ] || "$SDKMANAGER" "cmake;3.22.1"
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools" "$ANDROID_HOME/ndk" "$ANDROID_HOME/cmake"
 
       - name: Prepare release signing (optional, from GitHub Secrets)
         env:
@@ -70,7 +97,11 @@ jobs:
       - name: Build release APK
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleRelease --stacktrace
+          if ! ./gradlew :app:assembleRelease --stacktrace 2>&1 | tee /tmp/gradle-build.log; then
+            echo "::error::Gradle build failed. Last 60 lines of ./gradlew :app:assembleRelease output:"
+            tail -n 60 /tmp/gradle-build.log | sed 's/^/::error::/'
+            exit 1
+          fi
 
       - name: Verify APK signature and inspect badging
         run: |
