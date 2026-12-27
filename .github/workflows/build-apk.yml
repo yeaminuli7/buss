@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-release:
@@ -139,3 +139,43 @@ jobs:
           name: NP-Manager-Replica-1.0.0-stage1-release
           path: NP-Manager-Replica-1.0.0-stage1-release.apk
           if-no-files-found: error
+
+      # Publish the built APK back to the repository (same branch, [skip ci])
+      # and to the GitHub Release, so it can be downloaded directly from
+      # GitHub without unpacking the Actions artifact.
+      - name: Publish APK to branch and GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          cd "$GITHUB_WORKSPACE"
+          APK=NP-Manager-Replica-1.0.0-stage1-release.apk
+          ls -lh "$APK"
+          sha256sum "$APK" | tee SHA256SUMS.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f "$APK" SHA256SUMS.txt
+          if git diff --cached --quiet; then
+            echo "APK unchanged since last publish, skipping branch commit."
+          else
+            git commit -m "Release APK v1.0.0-stage1 [skip ci]"
+            git push origin HEAD:"$GITHUB_REF_NAME"
+          fi
+          cat > /tmp/release-notes.md <<'EOF'
+          Release APK of NP Manager Replica (Stage 1), package `com.npreplica.manager`, versionName `1.0.0-stage1` (versionCode 1), minSdk 24, arm64-v8a / armeabi-v7a / x86_64.
+
+          Built by GitHub Actions (`./gradlew :app:assembleRelease`, JDK 17, Android SDK 34, NDK 27.0.12077973, CMake 3.22.1), minified with R8, and verified with `apksigner verify`.
+
+          Signing note: no release keystore secret is configured on this repository yet, so this APK is signed with the project's included `debug.keystore` (stable signature, installable and updatable with future builds signed with the same key). Before any public/Play Store distribution, configure the `RELEASE_*` repository secrets described in the README (or a local `keystore.properties`) and rebuild.
+
+          Verify your download: `sha256sum -c SHA256SUMS.txt`
+          EOF
+          if gh release view v1.0.0-stage1 >/dev/null 2>&1; then
+            gh release upload v1.0.0-stage1 "$APK" SHA256SUMS.txt --clobber
+          else
+            gh release create v1.0.0-stage1 "$APK" SHA256SUMS.txt \
+              --title "NP Manager Replica v1.0.0-stage1" \
+              --notes-file /tmp/release-notes.md \
+              --target "$GITHUB_SHA"
+          fi
+          echo "Published: https://github.com/${GITHUB_REPOSITORY}/releases/tag/v1.0.0-stage1"
