@@ -1,0 +1,20 @@
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+.cxx/
+.externalNativeBuild/
+captures/
+.idea/
+*.iml
+keystore.properties
+*.keystore
+!debug.keystore
+!np_kotlin/debug.keystore
+
+# Release outputs (delivered via GitHub Actions artifacts / Releases, not git)
+*.apk
+*.aab
+
+# Misc
+.DS_Store
