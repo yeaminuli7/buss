@@ -100,10 +100,12 @@ jobs:
           chmod +x gradlew
           if ! ./gradlew :app:assembleRelease --stacktrace 2>&1 | tee /tmp/gradle-build.log; then
             echo "::error::=== Gradle failure summary ==="
-            grep -A 14 "What went wrong" /tmp/gradle-build.log | head -n 30 | sed 's/^/::error::/'
-            grep -E "^e: |error:|Caused by:|Could not resolve|Could not find|Could not download|Execution failed for task|Compilation error|Build file|Unresolved reference" /tmp/gradle-build.log | head -n 40 | sed 's/^/::error::/'
-            echo "::error::=== Last 15 lines ==="
-            tail -n 15 /tmp/gradle-build.log | sed 's/^/::error::/'
+            SUMMARY1=$(grep -A 12 "What went wrong" /tmp/gradle-build.log | tr '\n' ' ' | cut -c1-700)
+            echo "::error::WHATWENTWRONG: $SUMMARY1"
+            SUMMARY2=$(grep -iE "missing class|error:|exception|caused by:|failed" /tmp/gradle-build.log | grep -vE "^[[:space:]]+at " | grep -v "org.gradle.internal" | head -n 12 | tr '\n' '|' | cut -c1-1100)
+            echo "::error::DETAILS: $SUMMARY2"
+            SUMMARY3=$(grep -m 3 -A 6 "Caused by:" /tmp/gradle-build.log | tr '\n' '|' | cut -c1-1100)
+            echo "::error::CAUSED: $SUMMARY3"
             exit 1
           fi
           echo "APK output directory:"
