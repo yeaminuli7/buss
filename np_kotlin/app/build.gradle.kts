@@ -22,6 +22,15 @@ val releaseStoreFile = releaseProp("storeFile", "RELEASE_STORE_FILE")
 val releaseStorePassword = releaseProp("storePassword", "RELEASE_STORE_PASSWORD")
 val releaseKeyAlias = releaseProp("keyAlias", "RELEASE_KEY_ALIAS")
 val releaseKeyPassword = releaseProp("keyPassword", "RELEASE_KEY_PASSWORD")
+val hasReleaseSigning = !releaseStoreFile.isNullOrBlank()
+val releaseStorePath: String? = releaseStoreFile?.let { configuredPath ->
+    val configuredFile = java.io.File(configuredPath)
+    if (configuredFile.isAbsolute) {
+        configuredFile.absolutePath
+    } else {
+        rootProject.file(configuredPath).absolutePath
+    }
+}
 
 android {
     namespace = "com.npreplica.manager"
@@ -57,19 +66,18 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
-        if (releaseStoreFile != null) {
-            val store = java.io.File(releaseStoreFile)
+        if (hasReleaseSigning) {
             create("release") {
-                storeFile = if (store.isAbsolute) store else rootProject.file(releaseStoreFile)
-                this.storePassword = releaseStorePassword
-                this.keyAlias = releaseKeyAlias
-                this.keyPassword = releaseKeyPassword
+                storeFile = java.io.File(releaseStorePath ?: "")
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
     buildTypes {
         release {
-            signingConfig = if (releaseStoreFile != null) {
+            signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debugStore")
