@@ -50,6 +50,10 @@ smali = { module = "org.smali:smali", version.ref = "dexlib2" }
 apksig = { module = "com.android.tools.build:apksig", version.ref = "apksig" }
 apktool-lib = { module = "org.apktool:apktool-lib", version.ref = "apktoolLib" }
 commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
+# XZ for Java — commons-compress declares it as an optional dependency, but
+# ArchiveUtil uses SevenZFile/XZCompressorInputStream directly, so it must be
+# an explicit runtime dependency (org.tukaani.xz.*).
+xz = { module = "org.tukaani:xz", version.ref = "xz" }
 junrar = { module = "com.github.junrar:junrar", version.ref = "junrar" }
 pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfboxAndroid" }
 itext = { module = "com.itextpdf:itextpdf", version.ref = "itext" }

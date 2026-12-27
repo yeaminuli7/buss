@@ -164,8 +164,12 @@ dependencies {
     implementation(libs.apksig)
 
 
-    // Archives: ZIP / TAR / 7Z via commons-compress, RAR via junrar
+    // Archives: ZIP / TAR / 7Z via commons-compress, RAR via junrar.
+    // xz-java is an *optional* dependency of commons-compress, but the 7Z/XZ
+    // code paths in ArchiveUtil need org.tukaani.xz.* at runtime (R8 also
+    // fails the release build without it), so declare it explicitly.
     implementation(libs.commons.compress)
+    implementation(libs.xz)
     implementation(libs.junrar)
 
 

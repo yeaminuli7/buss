@@ -106,6 +106,8 @@ jobs:
             echo "::error::DETAILS: $SUMMARY2"
             SUMMARY3=$(grep -m 3 -A 6 "Caused by:" /tmp/gradle-build.log | tr '\n' '|' | cut -c1-1100)
             echo "::error::CAUSED: $SUMMARY3"
+            MISSING=$(grep -oE "Missing class [A-Za-z0-9_.$]+" /tmp/gradle-build.log | sort -u | tr '\n' ' ' | cut -c1-1500)
+            echo "::error::MISSINGCLASSES: $MISSING"
             exit 1
           fi
           echo "APK output directory:"
