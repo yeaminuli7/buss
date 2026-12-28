@@ -584,7 +584,7 @@ object AxmlTool {
 
     // ------------------------------------------------------------ byte utils
 
-    private fun u16(bytes: ByteArray, offset: Int): Int {
+    internal fun u16(bytes: ByteArray, offset: Int): Int {
         if (offset < 0 || offset + 2 > bytes.size) return 0
         return (bytes[offset].toInt() and 0xFF) or ((bytes[offset + 1].toInt() and 0xFF) shl 8)
     }
