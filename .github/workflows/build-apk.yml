@@ -100,17 +100,17 @@ jobs:
           chmod +x gradlew
           if ! ./gradlew :app:assembleRelease --stacktrace 2>&1 | tee /tmp/gradle-build.log; then
             echo "::error::=== Gradle failure summary ==="
-            SUMMARY1=$(grep -A 12 "What went wrong" /tmp/gradle-build.log | tr '\n' ' ' | cut -c1-700)
+            SUMMARY1=$(grep -A 12 "What went wrong" /tmp/gradle-build.log | tr '\n' ' ' | cut -c1-700 || true)
             echo "::error::WHATWENTWRONG: $SUMMARY1"
-            SUMMARY2=$(grep -iE "missing class|error:|exception|caused by:|failed" /tmp/gradle-build.log | grep -vE "^[[:space:]]+at " | grep -v "org.gradle.internal" | head -n 12 | tr '\n' '|' | cut -c1-1100)
+            SUMMARY2=$(grep -iE "missing class|error:|exception|caused by:|failed" /tmp/gradle-build.log | grep -vE "^[[:space:]]+at " | grep -v "org.gradle.internal" | head -n 12 | tr '\n' '|' | cut -c1-1100 || true)
             echo "::error::DETAILS: $SUMMARY2"
-            SUMMARY3=$(grep -m 3 -A 6 "Caused by:" /tmp/gradle-build.log | tr '\n' '|' | cut -c1-1100)
+            SUMMARY3=$(grep -m 3 -A 6 "Caused by:" /tmp/gradle-build.log | tr '\n' '|' | cut -c1-1100 || true)
             echo "::error::CAUSED: $SUMMARY3"
-            MISSING=$(grep -oE "Missing class [A-Za-z0-9_.$]+" /tmp/gradle-build.log | sort -u | tr '\n' ' ' | cut -c1-1500)
+            MISSING=$(grep -oE "Missing class [A-Za-z0-9_.$]+" /tmp/gradle-build.log | sort -u | tr '\n' ' ' | cut -c1-1500 || true)
             echo "::error::MISSINGCLASSES: $MISSING"
-            KOTLIN=$(grep -E "\.kt:[0-9]+:[0-9]+" /tmp/gradle-build.log | sed 's|.*/manager/||g' | head -n 15 | tr '\n' '|' | cut -c1-1600)
+            KOTLIN=$(grep -E "\.kt:[0-9]+:[0-9]+" /tmp/gradle-build.log | sed 's|.*/manager/||g' | head -n 15 | tr '\n' '|' | cut -c1-1600 || true)
             if [ -z "$KOTLIN" ]; then
-              KOTLIN=$(grep -iE "unresolved reference|type mismatch|cannot infer|overload resolution|not enough information|property delegate|receiver type" /tmp/gradle-build.log | head -n 10 | tr '\n' '|' | cut -c1-1600)
+              KOTLIN=$(grep -iE "unresolved reference|type mismatch|cannot infer|overload resolution|not enough information|property delegate|receiver type" /tmp/gradle-build.log | head -n 10 | tr '\n' '|' | cut -c1-1600 || true)
             fi
             echo "::error::KOTLIN: $KOTLIN"
             exit 1
