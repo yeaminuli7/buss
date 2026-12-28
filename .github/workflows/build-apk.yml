@@ -1,0 +1,186 @@
+name: Build Release APK
+
+on:
+  push:
+    branches:
+      - main
+      - "arena/**"
+    paths:
+      - "np_kotlin/**"
+      - ".github/workflows/build-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    name: Assemble release APK (NP Manager Replica)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: np_kotlin
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free disk space (NDK is large)
+        run: |
+          sudo rm -rf /usr/share/dotnet || true
+          sudo rm -rf /usr/local/lib/heroku || true
+          df -h | head -n 5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      # GitHub's ubuntu runners ship a preinstalled Android SDK at
+      # /usr/local/lib/android/sdk. Use it directly with sdkmanager instead
+      # of a third-party setup action (avoids cmdline-tools bootstrap issues).
+      - name: Locate Android SDK and install components
+        run: |
+          set -x
+          if [ -z "$ANDROID_HOME" ] || [ ! -d "$ANDROID_HOME" ]; then
+            export ANDROID_HOME=/usr/local/lib/android/sdk
+          fi
+          if [ ! -w "$ANDROID_HOME" ]; then
+            echo "::error::Preinstalled ANDROID_HOME ($ANDROID_HOME) is not writable; installing a fresh SDK under $HOME/android-sdk"
+            export ANDROID_HOME=$HOME/android-sdk
+            mkdir -p "$ANDROID_HOME/cmdline-tools"
+            curl -fsSL -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extract
+            mkdir -p "$ANDROID_HOME/cmdline-tools/latest"
+            cp -a /tmp/cmdline-tools-extract/cmdline-tools/. "$ANDROID_HOME/cmdline-tools/latest/"
+          fi
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          {
+            echo "ANDROID_HOME=$ANDROID_HOME"
+            echo "ANDROID_SDK_ROOT=$ANDROID_HOME"
+          } >> "$GITHUB_ENV"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          ls "$ANDROID_HOME"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER=$(command -v sdkmanager)
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          [ -d "$ANDROID_HOME/platforms/android-34" ] || "$SDKMANAGER" "platforms;android-34"
+          [ -d "$ANDROID_HOME/build-tools/34.0.0" ] || "$SDKMANAGER" "build-tools;34.0.0"
+          [ -d "$ANDROID_HOME/ndk/27.0.12077973" ] || "$SDKMANAGER" "ndk;27.0.12077973"
+          [ -d "$ANDROID_HOME/cmake/3.22.1" ] || "$SDKMANAGER" "cmake;3.22.1"
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools" "$ANDROID_HOME/ndk" "$ANDROID_HOME/cmake"
+
+      - name: Prepare release signing (optional, from GitHub Secrets)
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            {
+              echo "RELEASE_STORE_FILE=$RUNNER_TEMP/release.keystore"
+              echo "RELEASE_STORE_PASSWORD=$RELEASE_STORE_PASSWORD"
+              echo "RELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS"
+              echo "RELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "Using release keystore from secrets."
+          else
+            echo "No RELEASE_KEYSTORE_BASE64 secret set — release APK will be signed with the included debug.keystore (installable, stable signature)."
+          fi
+
+      - name: Build release APK
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          if ! ./gradlew :app:assembleRelease --stacktrace 2>&1 | tee /tmp/gradle-build.log; then
+            echo "::error::=== Gradle failure summary ==="
+            SUMMARY1=$(grep -A 12 "What went wrong" /tmp/gradle-build.log | tr '\n' ' ' | cut -c1-700 || true)
+            echo "::error::WHATWENTWRONG: $SUMMARY1"
+            SUMMARY2=$(grep -iE "missing class|error:|exception|caused by:|failed" /tmp/gradle-build.log | grep -vE "^[[:space:]]+at " | grep -v "org.gradle.internal" | head -n 12 | tr '\n' '|' | cut -c1-1100 || true)
+            echo "::error::DETAILS: $SUMMARY2"
+            SUMMARY3=$(grep -m 3 -A 6 "Caused by:" /tmp/gradle-build.log | tr '\n' '|' | cut -c1-1100 || true)
+            echo "::error::CAUSED: $SUMMARY3"
+            MISSING=$(grep -oE "Missing class [A-Za-z0-9_.$]+" /tmp/gradle-build.log | sort -u | tr '\n' ' ' | cut -c1-1500 || true)
+            echo "::error::MISSINGCLASSES: $MISSING"
+            KOTLIN=$(grep -E "\.kt:[0-9]+:[0-9]+" /tmp/gradle-build.log | sed 's|.*/manager/||g' | head -n 15 | tr '\n' '|' | cut -c1-1600 || true)
+            if [ -z "$KOTLIN" ]; then
+              KOTLIN=$(grep -iE "unresolved reference|type mismatch|cannot infer|overload resolution|not enough information|property delegate|receiver type" /tmp/gradle-build.log | head -n 10 | tr '\n' '|' | cut -c1-1600 || true)
+            fi
+            echo "::error::KOTLIN: $KOTLIN"
+            exit 1
+          fi
+          echo "APK output directory:"
+          ls -lhR app/build/outputs/apk/release/ || true
+
+      - name: Verify APK signature and inspect badging
+        run: |
+          APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' ! -name '*unsigned*' | head -n 1)
+          if [ -z "$APK" ] || [ ! -f "$APK" ]; then
+            echo "::error::No signed APK found under app/build/outputs/apk/release"
+            echo "::error::pwd=$(pwd) ANDROID_HOME=${ANDROID_HOME:-unset}"
+            find app/build/outputs -type f 2>/dev/null | head -n 30 | while read -r f; do echo "::error::output file: $f"; done
+            ls "$ANDROID_HOME/build-tools/" 2>&1 | head -n 20 | while read -r l; do echo "::error::build-tools dir: $l"; done
+            exit 1
+          fi
+          echo "Built APK: $APK"
+          ls -lh "$APK"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$APK" || {
+            echo "::error::apksigner verify failed for $APK"
+            exit 1
+          }
+          "$ANDROID_HOME/build-tools/34.0.0/aapt2" dump badging "$APK" | head -n 25 || true
+          cp "$APK" "$GITHUB_WORKSPACE/NP-Manager-Replica-1.1.0-stage2-release.apk"
+          sha256sum "$GITHUB_WORKSPACE/NP-Manager-Replica-1.1.0-stage2-release.apk"
+
+      - name: Upload release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NP-Manager-Replica-1.1.0-stage2-release
+          path: NP-Manager-Replica-1.1.0-stage2-release.apk
+          if-no-files-found: error
+
+      # Publish the built APK back to the repository (same branch, [skip ci])
+      # and to the GitHub Release, so it can be downloaded directly from
+      # GitHub without unpacking the Actions artifact.
+      - name: Publish APK to branch and GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          cd "$GITHUB_WORKSPACE"
+          APK=NP-Manager-Replica-1.1.0-stage2-release.apk
+          ls -lh "$APK"
+          sha256sum "$APK" | tee SHA256SUMS.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f "$APK" SHA256SUMS.txt
+          if git diff --cached --quiet; then
+            echo "APK unchanged since last publish, skipping branch commit."
+          else
+            git commit -m "Release APK v1.1.0-stage2 [skip ci]"
+            git push origin HEAD:"$GITHUB_REF_NAME"
+          fi
+          cat > /tmp/release-notes.md <<'EOF'
+          Release APK of NP Manager Replica (Stage 2), package `com.npreplica.manager`, versionName `1.1.0-stage2` (versionCode 2), minSdk 24, arm64-v8a / armeabi-v7a / x86_64.
+
+          Built by GitHub Actions (`./gradlew :app:assembleRelease`, JDK 17, Android SDK 34, NDK 27.0.12077973, CMake 3.22.1), minified with R8, and verified with `apksigner verify`.
+
+          Signing note: no release keystore secret is configured on this repository yet, so this APK is signed with the project's included `debug.keystore` (stable signature, installable and updatable with future builds signed with the same key). Before any public/Play Store distribution, configure the `RELEASE_*` repository secrets described in the README (or a local `keystore.properties`) and rebuild.
+
+          Verify your download: `sha256sum -c SHA256SUMS.txt`
+          EOF
+          if gh release view v1.1.0-stage2 >/dev/null 2>&1; then
+            gh release upload v1.1.0-stage2 "$APK" SHA256SUMS.txt --clobber
+          else
+            gh release create v1.1.0-stage2 "$APK" SHA256SUMS.txt \
+              --title "NP Manager Replica v1.1.0-stage2" \
+              --notes-file /tmp/release-notes.md \
+              --target "$GITHUB_SHA"
+          fi
+          echo "Published: https://github.com/${GITHUB_REPOSITORY}/releases/tag/v1.1.0-stage2"
