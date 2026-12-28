@@ -130,14 +130,14 @@ jobs:
             exit 1
           }
           "$ANDROID_HOME/build-tools/34.0.0/aapt2" dump badging "$APK" | head -n 25 || true
-          cp "$APK" "$GITHUB_WORKSPACE/NP-Manager-Replica-1.0.0-stage1-release.apk"
-          sha256sum "$GITHUB_WORKSPACE/NP-Manager-Replica-1.0.0-stage1-release.apk"
+          cp "$APK" "$GITHUB_WORKSPACE/NP-Manager-Replica-1.1.0-stage2-release.apk"
+          sha256sum "$GITHUB_WORKSPACE/NP-Manager-Replica-1.1.0-stage2-release.apk"
 
       - name: Upload release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NP-Manager-Replica-1.0.0-stage1-release
-          path: NP-Manager-Replica-1.0.0-stage1-release.apk
+          name: NP-Manager-Replica-1.1.0-stage2-release
+          path: NP-Manager-Replica-1.1.0-stage2-release.apk
           if-no-files-found: error
 
       # Publish the built APK back to the repository (same branch, [skip ci])
@@ -149,7 +149,7 @@ jobs:
         run: |
           set -e
           cd "$GITHUB_WORKSPACE"
-          APK=NP-Manager-Replica-1.0.0-stage1-release.apk
+          APK=NP-Manager-Replica-1.1.0-stage2-release.apk
           ls -lh "$APK"
           sha256sum "$APK" | tee SHA256SUMS.txt
           git config user.name "github-actions[bot]"
@@ -158,11 +158,11 @@ jobs:
           if git diff --cached --quiet; then
             echo "APK unchanged since last publish, skipping branch commit."
           else
-            git commit -m "Release APK v1.0.0-stage1 [skip ci]"
+            git commit -m "Release APK v1.1.0-stage2 [skip ci]"
             git push origin HEAD:"$GITHUB_REF_NAME"
           fi
           cat > /tmp/release-notes.md <<'EOF'
-          Release APK of NP Manager Replica (Stage 1), package `com.npreplica.manager`, versionName `1.0.0-stage1` (versionCode 1), minSdk 24, arm64-v8a / armeabi-v7a / x86_64.
+          Release APK of NP Manager Replica (Stage 2), package `com.npreplica.manager`, versionName `1.1.0-stage2` (versionCode 2), minSdk 24, arm64-v8a / armeabi-v7a / x86_64.
 
           Built by GitHub Actions (`./gradlew :app:assembleRelease`, JDK 17, Android SDK 34, NDK 27.0.12077973, CMake 3.22.1), minified with R8, and verified with `apksigner verify`.
 
@@ -170,12 +170,12 @@ jobs:
 
           Verify your download: `sha256sum -c SHA256SUMS.txt`
           EOF
-          if gh release view v1.0.0-stage1 >/dev/null 2>&1; then
-            gh release upload v1.0.0-stage1 "$APK" SHA256SUMS.txt --clobber
+          if gh release view v1.1.0-stage2 >/dev/null 2>&1; then
+            gh release upload v1.1.0-stage2 "$APK" SHA256SUMS.txt --clobber
           else
-            gh release create v1.0.0-stage1 "$APK" SHA256SUMS.txt \
-              --title "NP Manager Replica v1.0.0-stage1" \
+            gh release create v1.1.0-stage2 "$APK" SHA256SUMS.txt \
+              --title "NP Manager Replica v1.1.0-stage2" \
               --notes-file /tmp/release-notes.md \
               --target "$GITHUB_SHA"
           fi
-          echo "Published: https://github.com/${GITHUB_REPOSITORY}/releases/tag/v1.0.0-stage1"
+          echo "Published: https://github.com/${GITHUB_REPOSITORY}/releases/tag/v1.1.0-stage2"

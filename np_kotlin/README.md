@@ -16,7 +16,7 @@ there are no screen-only placeholders and no TODO stubs.
 | 1 | dexlib2/baksmali/smali core (inspect, disassemble, assemble, merge, filter, split) | Written |
 | 1 | apksig core (V1–V4 verify + sign, PKCS12/JKS loading) | Written |
 | 1 | Native SHA-256 JNI core (C++), host-verified against sha256sum | Written + verified, built for arm64-v8a/armeabi-v7a/x86_64 |
-| 2 | Screen wiring for archive/DEX/APK tools inside the Compose UI | Next, on approval |
+| 2 | Screen wiring for archive/DEX/APK tools inside the Compose UI | **Done (1.1.0-stage2)**: Tools hub; APK Info (PackageManager + apksig verify, cert fingerprints, permissions/components/contents), APK Editor (binary-manifest `versionCode`/`versionName` patch + re-zip + re-sign), AXML decompile viewer (pure-Kotlin AXML parser in `apktools/Axml.kt`), Sign APK (user PKCS12/JKS keystore, V1/V2/V3 toggles), APK Compare (left vs right pane), APKS/XAPK → single-APK conversion, DEX Tools (inspect, class search, string constants, baksmali disassemble, smali assemble, merge, split), string Toolbox (Base64/HEX/MD5/SHA/URL/Unicode), Device Info. Remaining NP features (full AXML/ARSC recompile editing, obfuscation, PDF/media stages) stay stage-gated below. |
 | 3 | AXML/ARSC editor on apktool-lib | Pending gate |
 | 4 | NPMan HTTP tester (OkHttp), LAN server, FTP/SFTP client | Pending gate |
 | 5 | Media: FFmpeg engine, PdfBox/iText tools, terminal emulator | Pending gate |

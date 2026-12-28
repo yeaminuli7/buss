@@ -11,18 +11,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
+// NP Manager / MT Manager style fixed palette: deep navy background,
+// slate-blue panels, sky primary. Dynamic color is off by default so the
+// app looks the same on every wallpaper/device.
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF90CAF9),
-    onPrimary = Color(0xFF10233A),
-    secondary = Color(0xFF26A69A),
-    tertiary = Color(0xFFFFB74D),
-    background = Color(0xFF101418),
-    surface = Color(0xFF171D23),
-    surfaceVariant = Color(0xFF1F2833),
-    onBackground = Color(0xFFE6EDF3),
-    onSurface = Color(0xFFE6EDF3),
-    onSurfaceVariant = Color(0xFFA7B4C2),
-    error = Color(0xFFE57373)
+    primary = Color(0xFF38BDF8),
+    onPrimary = Color(0xFF082F49),
+    secondary = Color(0xFF2DD4BF),
+    tertiary = Color(0xFFFACC15),
+    primaryContainer = Color(0xFF155E75),
+    onPrimaryContainer = Color(0xFFE0F2FE),
+    secondaryContainer = Color(0xFF134E4A),
+    onSecondaryContainer = Color(0xFFCCFBF1),
+    background = Color(0xFF0B101B),
+    surface = Color(0xFF131B2E),
+    surfaceVariant = Color(0xFF1E2A44),
+    onBackground = Color(0xFFE2E8F0),
+    onSurface = Color(0xFFE2E8F0),
+    onSurfaceVariant = Color(0xFF94A3B8),
+    outline = Color(0xFF334155),
+    error = Color(0xFFF87171),
+    errorContainer = Color(0xFF450A0A),
+    onErrorContainer = Color(0xFFFECACA)
 )
 
 private val LightColors = lightColorScheme(
@@ -42,7 +52,7 @@ private val LightColors = lightColorScheme(
 @Composable
 fun NPReplicaTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current

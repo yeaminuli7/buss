@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.npreplica.manager.apktools.ApkTools
 import com.npreplica.manager.filemanager.Bookmark
 import com.npreplica.manager.filemanager.BookmarksStore
 import com.npreplica.manager.filemanager.FileItem
@@ -88,6 +89,7 @@ import com.npreplica.manager.filemanager.ShizukuFileOps
 import com.npreplica.manager.filemanager.SortMode
 import com.npreplica.manager.filemanager.StorageRoot
 import com.npreplica.manager.filemanager.formatBytes
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
@@ -195,6 +197,8 @@ fun DualPaneFileManager(modifier: Modifier = Modifier) {
     var propertiesItem by remember { mutableStateOf<FileItem?>(null) }
     var deleteTargets by remember { mutableStateOf<Pair<Int, List<String>>?>(null) }
     var compareText by remember { mutableStateOf<String?>(null) }
+    var toolRequest by remember { mutableStateOf<ToolRequest?>(null) }
+    var showToolsHub by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         roots = repository.storageRoots()
@@ -268,6 +272,74 @@ fun DualPaneFileManager(modifier: Modifier = Modifier) {
         }
     }
 
+    fun activePaneIndex(): Int = if (isLandscape) 0 else portraitPane
+
+    fun firstSelectedFile(paneIndex: Int): File? =
+        panes[paneIndex].selected.firstOrNull()?.let { File(it) }
+
+    fun firstFileWithExtension(paneIndex: Int, extension: String): File? =
+        File(panes[paneIndex].currentPath).listFiles()
+            ?.firstOrNull { it.isFile && it.extension.equals(extension, ignoreCase = true) }
+
+    fun resolveToolFile(paneIndex: Int, extensions: List<String>): File? {
+        firstSelectedFile(paneIndex)?.let { selected ->
+            if (extensions.any { selected.extension.equals(it, ignoreCase = true) }) return selected
+        }
+        for (ext in extensions) {
+            firstFileWithExtension(paneIndex, ext)?.let { return it }
+        }
+        return null
+    }
+
+    fun openTool(kind: ToolKind, paneOverride: Int? = null) {
+        val paneIndex = paneOverride ?: activePaneIndex()
+        when (kind) {
+            ToolKind.APK_INFO, ToolKind.APK_EDITOR, ToolKind.AXML_VIEWER, ToolKind.SIGN_APK -> {
+                val target = resolveToolFile(paneIndex, listOf("apk"))
+                if (target == null) {
+                    toast("No APK selected or found in current folder")
+                    return
+                }
+                toolRequest = ToolRequest(kind, file = target, paneIndex = paneIndex)
+            }
+            ToolKind.CONVERT_BUNDLE -> {
+                val target = resolveToolFile(paneIndex, listOf("apks", "xapk"))
+                if (target == null) {
+                    toast("No .apks/.xapk selected or found in current folder")
+                    return
+                }
+                toolRequest = ToolRequest(kind, file = target, paneIndex = paneIndex)
+            }
+            ToolKind.APK_COMPARE -> {
+                val a = resolveToolFile(0, listOf("apk"))
+                val b = resolveToolFile(1, listOf("apk"))
+                if (a == null || b == null || a.absolutePath == b.absolutePath) {
+                    toast("Select one APK in each pane, then APK Compare")
+                    return
+                }
+                toolRequest = ToolRequest(kind, file = a, secondFile = b, paneIndex = 0)
+            }
+            ToolKind.DEX_TOOLS -> {
+                toolRequest = ToolRequest(kind, file = firstSelectedFile(paneIndex), paneIndex = paneIndex)
+            }
+            ToolKind.TOOLBOX, ToolKind.DEVICE_INFO -> {
+                toolRequest = ToolRequest(kind, paneIndex = paneIndex)
+            }
+        }
+        showToolsHub = false
+    }
+
+    fun extractApkFile(target: File) {
+        scope.launch(Dispatchers.IO) {
+            try {
+                val dest = ApkTools.extractApk(target)
+                toast("Extracted to ${dest.name}")
+            } catch (t: Throwable) {
+                toast("Extract failed: ${t.message}")
+            }
+        }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         modifier = modifier.fillMaxSize()
@@ -283,6 +355,11 @@ fun DualPaneFileManager(modifier: Modifier = Modifier) {
                     Text("NP Manager Replica", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(if (isLandscape) "Dual pane" else if (portraitPane == 0) "Left pane" else "Right pane",
                         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    OutlinedButton(onClick = { showToolsHub = true }) {
+                        Icon(AppIcons.Archive, contentDescription = "Tools", modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Tools")
+                    }
                 }
 
                 // Storage roots + filter
@@ -354,6 +431,8 @@ fun DualPaneFileManager(modifier: Modifier = Modifier) {
                             destPane.refresh()
                         }
                     }
+                    ActionButton("APK Tools", AppIcons.InsertDriveFile) { openTool(ToolKind.APK_INFO) }
+                    ActionButton("DEX", AppIcons.Archive) { openTool(ToolKind.DEX_TOOLS) }
                 }
 
                 // Bookmarks row
@@ -426,7 +505,11 @@ fun DualPaneFileManager(modifier: Modifier = Modifier) {
                                         toast("Extracted $count files")
                                         leftPane.refresh()
                                     }
-                                }
+                                },
+                                onTool = { kind, item ->
+                                    toolRequest = ToolRequest(kind, file = File(item.path), paneIndex = 0)
+                                },
+                                onExtractApk = { target -> extractApkFile(target) }
                             )
                         }
                         VerticalDivider()
@@ -466,7 +549,11 @@ fun DualPaneFileManager(modifier: Modifier = Modifier) {
                                         toast("Extracted $count files")
                                         rightPane.refresh()
                                     }
-                                }
+                                },
+                                onTool = { kind, item ->
+                                    toolRequest = ToolRequest(kind, file = File(item.path), paneIndex = 1)
+                                },
+                                onExtractApk = { target -> extractApkFile(target) }
                             )
                         }
                     }
@@ -496,7 +583,11 @@ fun DualPaneFileManager(modifier: Modifier = Modifier) {
                                     toast("Extracted $count files")
                                     activePane.refresh()
                                 }
-                            }
+                            },
+                            onTool = { kind, item ->
+                                toolRequest = ToolRequest(kind, file = File(item.path), paneIndex = portraitPane)
+                            },
+                            onExtractApk = { target -> extractApkFile(target) }
                         )
                     }
                 }
@@ -516,6 +607,61 @@ fun DualPaneFileManager(modifier: Modifier = Modifier) {
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1
                     )
+                }
+            }
+
+            // ---- Tool screens overlay ----
+            if (showToolsHub && toolRequest == null) {
+                ToolsHubScreen(onBack = { showToolsHub = false }, onPick = { kind -> openTool(kind) })
+            }
+            toolRequest?.let { request ->
+                val paneForTool = panes[request.paneIndex]
+                when (request.kind) {
+                    ToolKind.APK_INFO -> {
+                        val target = request.file
+                        if (target != null) {
+                            ApkInfoScreen(
+                                file = target,
+                                onBack = { toolRequest = null },
+                                onEditManifest = { edited ->
+                                    toolRequest = ToolRequest(ToolKind.APK_EDITOR, file = edited, paneIndex = request.paneIndex)
+                                },
+                                onViewManifest = { viewed ->
+                                    toolRequest = ToolRequest(ToolKind.AXML_VIEWER, file = viewed, paneIndex = request.paneIndex)
+                                }
+                            )
+                        }
+                    }
+                    ToolKind.APK_EDITOR -> request.file?.let { target ->
+                        ApkEditorScreen(file = target, onBack = { toolRequest = null }, onFinished = { paneForTool.refresh() })
+                    }
+                    ToolKind.AXML_VIEWER -> request.file?.let { target ->
+                        AxmlViewerScreen(file = target, onBack = { toolRequest = null })
+                    }
+                    ToolKind.SIGN_APK -> request.file?.let { target ->
+                        SignApkScreen(file = target, onBack = { toolRequest = null }, onFinished = { paneForTool.refresh() })
+                    }
+                    ToolKind.APK_COMPARE -> {
+                        val first = request.file
+                        val second = request.secondFile
+                        if (first != null && second != null) {
+                            ApkCompareScreen(fileA = first, fileB = second, onBack = { toolRequest = null })
+                        }
+                    }
+                    ToolKind.CONVERT_BUNDLE -> request.file?.let { target ->
+                        ConvertBundleScreen(file = target, onBack = { toolRequest = null }, onFinished = { paneForTool.refresh() })
+                    }
+                    ToolKind.DEX_TOOLS -> {
+                        DexToolsScreen(
+                            file = request.file,
+                            currentDir = File(paneForTool.currentPath),
+                            selectedPaths = paneForTool.selected,
+                            onBack = { toolRequest = null },
+                            onFinished = { paneForTool.refresh() }
+                        )
+                    }
+                    ToolKind.TOOLBOX -> ToolboxScreen(onBack = { toolRequest = null })
+                    ToolKind.DEVICE_INFO -> DeviceInfoScreen(onBack = { toolRequest = null })
                 }
             }
         }
@@ -706,7 +852,9 @@ private fun PaneContent(
     onRename: (FileItem) -> Unit,
     onProperties: (FileItem) -> Unit,
     onDeleteRequest: (String) -> Unit,
-    onExtract: (FileItem) -> Unit
+    onExtract: (FileItem) -> Unit,
+    onTool: (ToolKind, FileItem) -> Unit = { _, _ -> },
+    onExtractApk: (File) -> Unit = {}
 ) {
     val context = LocalContext.current
     var items by remember(paneIndex) { mutableStateOf<List<FileItem>>(emptyList()) }
@@ -837,6 +985,9 @@ private fun PaneContent(
                                     when {
                                         pane.selected.isNotEmpty() -> pane.toggleSelected(item.path)
                                         item.isDirectory -> pane.navigate(item.path)
+                                        !item.isDirectory && item.extension == "apk" -> onTool(ToolKind.APK_INFO, item)
+                                        !item.isDirectory && item.extension == "dex" -> onTool(ToolKind.DEX_TOOLS, item)
+                                        !item.isDirectory && (item.extension == "apks" || item.extension == "xapk") -> onTool(ToolKind.CONVERT_BUNDLE, item)
                                         else -> openWithDefault(context, File(item.path))
                                     }
                                 },
@@ -856,7 +1007,21 @@ private fun PaneContent(
                         Icon(
                             imageVector = if (item.isDirectory) AppIcons.Folder else AppIcons.InsertDriveFile,
                             contentDescription = if (item.isDirectory) "Folder" else "File",
-                            tint = if (item.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (item.isDirectory) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                when (item.extension) {
+                                    "apk" -> Color(0xFF4ADE80)
+                                    "dex", "jar", "class" -> Color(0xFFFACC15)
+                                    "zip", "7z", "rar", "tar", "gz", "xz", "bz2", "apks", "xapk" -> Color(0xFFFB923C)
+                                    "jpg", "jpeg", "png", "gif", "webp", "bmp" -> Color(0xFFF472B6)
+                                    "mp3", "wav", "flac", "ogg", "aac", "m4a" -> Color(0xFFA78BFA)
+                                    "mp4", "mkv", "webm", "avi" -> Color(0xFFF87171)
+                                    "pdf" -> Color(0xFFFCA5A5)
+                                    "json", "xml", "smali", "txt", "md" -> Color(0xFF7DD3FC)
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            },
                             modifier = Modifier.size(26.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
@@ -869,6 +1034,9 @@ private fun PaneContent(
                                     else append(formatBytes(item.sizeBytes))
                                     append(" • ")
                                     append(dateFormat.format(Date(item.modifiedMs)))
+                                    if (!item.isDirectory && item.extension.isNotEmpty()) {
+                                        append(" • ${item.extension.uppercase(Locale.ROOT)}")
+                                    }
                                     if (item.isArchive) append(" • archive")
                                 },
                                 style = MaterialTheme.typography.bodySmall,
@@ -900,6 +1068,52 @@ private fun PaneContent(
                                     DropdownMenuItem(text = { Text("Extract here") }, onClick = {
                                         rowMenuOpen = false
                                         onExtract(item)
+                                    })
+                                }
+                                if (!item.isDirectory && item.extension == "apk") {
+                                    DropdownMenuItem(text = { Text("APK Info") }, onClick = {
+                                        rowMenuOpen = false
+                                        onTool(ToolKind.APK_INFO, item)
+                                    })
+                                    DropdownMenuItem(text = { Text("APK Editor") }, onClick = {
+                                        rowMenuOpen = false
+                                        onTool(ToolKind.APK_EDITOR, item)
+                                    })
+                                    DropdownMenuItem(text = { Text("View Manifest (AXML)") }, onClick = {
+                                        rowMenuOpen = false
+                                        onTool(ToolKind.AXML_VIEWER, item)
+                                    })
+                                    DropdownMenuItem(text = { Text("Sign APK") }, onClick = {
+                                        rowMenuOpen = false
+                                        onTool(ToolKind.SIGN_APK, item)
+                                    })
+                                    DropdownMenuItem(text = { Text("Install APK") }, onClick = {
+                                        rowMenuOpen = false
+                                        if (!ApkTools.installApk(context, File(item.path))) {
+                                            Toast.makeText(context, "Installer could not be opened", Toast.LENGTH_SHORT).show()
+                                        }
+                                    })
+                                    DropdownMenuItem(text = { Text("Extract APK") }, onClick = {
+                                        rowMenuOpen = false
+                                        onExtractApk(File(item.path))
+                                    })
+                                }
+                                if (!item.isDirectory && item.extension == "dex") {
+                                    DropdownMenuItem(text = { Text("DEX Tools") }, onClick = {
+                                        rowMenuOpen = false
+                                        onTool(ToolKind.DEX_TOOLS, item)
+                                    })
+                                }
+                                if (item.isDirectory) {
+                                    DropdownMenuItem(text = { Text("DEX Tools (assemble smali in folder)") }, onClick = {
+                                        rowMenuOpen = false
+                                        onTool(ToolKind.DEX_TOOLS, item)
+                                    })
+                                }
+                                if (!item.isDirectory && (item.extension == "apks" || item.extension == "xapk")) {
+                                    DropdownMenuItem(text = { Text("Convert to APK") }, onClick = {
+                                        rowMenuOpen = false
+                                        onTool(ToolKind.CONVERT_BUNDLE, item)
                                     })
                                 }
                                 DropdownMenuItem(text = { Text("Share") }, onClick = {
