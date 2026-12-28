@@ -365,14 +365,14 @@ object AxmlTool {
 
     private class StringPool(
         val strings: List<String>,
-        private val entryOffsets: IntArray,
+        val entryOffsets: IntArray,
         val utf8: Boolean,
-        private val chunkStart: Int,
-        private val chunkSize: Int,
-        private val stringsStart: Int,
-        private val stylesStart: Int,
+        val chunkStart: Int,
+        val chunkSize: Int,
+        val stringsStart: Int,
+        val stylesStart: Int,
         val resourceIds: IntArray = IntArray(0),
-        private val attrResourceIndex: MutableMap<Int, Int> = mutableMapOf()
+        val attrResourceIndex: MutableMap<Int, Int> = mutableMapOf()
     ) {
         fun stringAt(index: Int): String? = if (index in strings.indices) strings[index] else null
 

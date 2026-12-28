@@ -175,8 +175,7 @@ fun DexToolsScreen(
                     working = true
                     scope.launch(Dispatchers.IO) {
                         try {
-                            val dex = DexFileFactory.loadDexFile(target, Opcodes.forApi(28))
-                            val all = dex.strings.map { it.string }
+                            val all = readDexStrings(target)
                             stringsTotal = all.size
                             val q = stringQuery.trim()
                             stringResults = if (q.isEmpty()) all.take(500) else all.filter { it.contains(q, ignoreCase = true) }.take(500)
@@ -469,6 +468,43 @@ fun ConvertBundleScreen(file: File, onBack: () -> Unit, onFinished: (File) -> Un
 // ---------------------------------------------------------------------------
 
 private fun hexOfBytes(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+
+/**
+ * Reads every string constant from a DEX file's string_ids table
+ * (header: string_ids_size @0x38, string_ids_off @0x3C; each entry points to
+ * uleb128-length + MUTF-8 bytes). Used instead of a dexlib2 strings API so
+ * the viewer works regardless of library version quirks.
+ */
+private fun readDexStrings(dexFile: File): List<String> {
+    val bytes = dexFile.readBytes()
+    fun u32(offset: Int): Int {
+        if (offset < 0 || offset + 4 > bytes.size) return 0
+        return (bytes[offset].toInt() and 0xFF) or
+            ((bytes[offset + 1].toInt() and 0xFF) shl 8) or
+            ((bytes[offset + 2].toInt() and 0xFF) shl 16) or
+            ((bytes[offset + 3].toInt() and 0xFF) shl 24)
+    }
+    val count = u32(0x38)
+    val idsOffset = u32(0x3C)
+    if (count <= 0 || idsOffset <= 0) return emptyList()
+    val out = ArrayList<String>(count.coerceAtMost(200_000))
+    for (i in 0 until count) {
+        val dataOffset = u32(idsOffset + i * 4)
+        if (dataOffset <= 0 || dataOffset >= bytes.size) {
+            out += ""
+            continue
+        }
+        var pos = dataOffset
+        // Skip uleb128 utf16_size.
+        while (pos < bytes.size && (bytes[pos].toInt() and 0x80) != 0) pos++
+        pos++
+        val start = pos
+        var end = start
+        while (end < bytes.size && bytes[end].toInt() != 0) end++
+        out += if (end > start) String(bytes, start, end - start, Charsets.UTF_8) else ""
+    }
+    return out
+}
 
 private fun digestHex(algorithm: String, input: String): String =
     hexOfBytes(MessageDigest.getInstance(algorithm).digest(input.toByteArray(Charsets.UTF_8)))
