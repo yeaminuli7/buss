@@ -108,6 +108,8 @@ jobs:
             echo "::error::CAUSED: $SUMMARY3"
             MISSING=$(grep -oE "Missing class [A-Za-z0-9_.$]+" /tmp/gradle-build.log | sort -u | tr '\n' ' ' | cut -c1-1500)
             echo "::error::MISSINGCLASSES: $MISSING"
+            KOTLIN=$(grep -E "^e: " /tmp/gradle-build.log | head -n 15 | tr '\n' '|' | cut -c1-1600)
+            echo "::error::KOTLIN: $KOTLIN"
             exit 1
           fi
           echo "APK output directory:"
