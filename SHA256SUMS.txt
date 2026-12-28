@@ -1,1 +1,1 @@
-74ca5d2698660d70d1bf2e48b55abc7ba151ecc6ef8a297e2c9e06e6098f314d  NP-Manager-Replica-1.0.0-stage1-release.apk
+974daa0b2b8f56859ca9d87d0860a1583bc6b43a333bdc224182b498d6c481b4  NP-Manager-Replica-1.1.0-stage2-release.apk
